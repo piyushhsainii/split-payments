@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { Plus, Users, ArrowRightLeft, MoreHorizontal, Link } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import { CreateGroupModal } from '@/components/dashboard/create-group-modal';
+import { useAuth } from '@/lib/use-auth';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface GroupWithBalance {
@@ -28,22 +29,17 @@ const supabase = createClient(
 export function Groups() {
   const [groups, setGroups] = useState<GroupWithBalance[]>([]);
   const [loading, setLoading] = useState(true);
-  const [token, setToken] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [joinModalOpen, setJoinModalOpen] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
 
+  const { token, loading: authLoading } = useAuth();
+
   useEffect(() => {
-    async function bootstrap() {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
-      setToken(session.access_token);
-      await fetchGroups(session.access_token);
-    }
-    bootstrap();
-  }, []);
+    if (token) fetchGroups(token);
+  }, [token])
 
   async function fetchGroups(accessToken: string) {
     setLoading(true);
@@ -299,10 +295,10 @@ function GroupCard({ group, index }: { group: GroupWithBalance; index: number })
           <span className="text-sys-muted text-xs font-mono mb-1 block">Your Balance</span>
           <span
             className={`font-medium ${group.type === 'owed'
-                ? 'text-[#77D8B0]'
-                : group.type === 'owe'
-                  ? 'text-[#f87171]'
-                  : 'text-sys-muted'
+              ? 'text-[#77D8B0]'
+              : group.type === 'owe'
+                ? 'text-[#f87171]'
+                : 'text-sys-muted'
               }`}
           >
             {group.type === 'owed' ? '+' : ''}
