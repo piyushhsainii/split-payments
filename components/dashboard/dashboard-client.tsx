@@ -1,7 +1,6 @@
 'use client';
 
 import { useDashboardStore } from "./store";
-import { Overview } from "./views/overview";
 import { Groups } from "./views/groups";
 import { Expenses } from "./views/expenses";
 import { BalanceEngine } from "./views/balance-engine";
@@ -13,12 +12,13 @@ import { Activity } from "./views/activity";
 import { EdgeCases } from "./views/edge-cases";
 import { Settings } from "./views/settings";
 import { motion, AnimatePresence } from "motion/react";
+import { OverviewPage } from "./overview-page";
 
 export function DashboardClient() {
   const currentView = useDashboardStore((s) => s.currentView);
 
   const views: Record<string, React.ReactNode> = {
-    'overview': <Overview key="overview" />,
+    'overview': <OverviewPage key="overview" />,
     'groups': <Groups key="groups" />,
     'expenses': <Expenses key="expenses" />,
     'balance-engine': <BalanceEngine key="balance" />,

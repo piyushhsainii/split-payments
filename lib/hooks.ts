@@ -19,7 +19,7 @@ import type {
   CreateGroupRequest,
   AddExpenseRequest,
   CreateSettlementRequest,
-} from "@/types";
+} from "../lib/types";
 
 // ─── Base fetch helper ────────────────────────────────────────────────────────
 async function apiFetch<T>(

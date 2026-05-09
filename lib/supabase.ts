@@ -1,24 +1,33 @@
 import { createClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { Database } from "./supabase/database.types";
 
-// Server-side admin client (service role — bypasses RLS)
-// Use ONLY in Route Handlers and webhook handlers, never in client components
-export const supabaseAdmin = createClient(
+export const supabaseAdmin = createClient<Database>(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
   { auth: { persistSession: false } },
 );
 
-// Server-side user-scoped client (respects RLS)
-// Use in Route Handlers when you want RLS enforced for the calling user
-export function supabaseServer(accessToken: string) {
-  return createClient(
+export async function supabaseServer() {
+  const cookieStore = await cookies();
+
+  return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
-      global: {
-        headers: { Authorization: `Bearer ${accessToken}` },
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options);
+            });
+          } catch {}
+        },
       },
-      auth: { persistSession: false },
     },
   );
 }

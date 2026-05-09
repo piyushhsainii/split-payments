@@ -13,9 +13,7 @@ export function Navbar() {
       className="fixed top-0 left-0 right-0 z-50 px-6 py-4 flex items-center justify-between backdrop-blur-md bg-sys-bg/80 border-b border-sys-gray"
     >
       <div className="flex items-center gap-2">
-        <div className="w-6 h-6 bg-brand-neon rounded flex items-center justify-center">
-          <div className="w-3 h-3 bg-sys-text rounded-sm" />
-        </div>
+        <img src="/Split.png" className="w-16" alt="" />
         <span className="text-sys-text font-medium tracking-tight text-lg">Split</span>
       </div>
 

@@ -1,20 +1,33 @@
 'use client';
 
 import { motion } from "motion/react";
-import { ArrowUpRight, ArrowDownRight, Wallet, Activity, ArrowRightLeft, Users, Zap } from "lucide-react";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  ArrowUpRight, ArrowDownRight, Wallet,
+  Activity, ArrowRightLeft, Users, Zap,
+} from "lucide-react";
+import {
+  Area, AreaChart, ResponsiveContainer,
+  Tooltip, XAxis, YAxis,
+} from "recharts";
+import { formatDistanceToNow } from "date-fns";
+import { OverviewData } from "@/lib/overview";
 
-const data = [
-  { name: 'Mon', amount: 120 },
-  { name: 'Tue', amount: 300 },
-  { name: 'Wed', amount: 200 },
-  { name: 'Thu', amount: 450 },
-  { name: 'Fri', amount: 380 },
-  { name: 'Sat', amount: 590 },
-  { name: 'Sun', amount: 620 },
-];
+function fmt(n: number) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+  }).format(n);
+}
 
-export function Overview() {
+function shortTx(hash: string | null) {
+  if (!hash) return "pending";
+  return `${hash.slice(0, 4)}...${hash.slice(-3)}`;
+}
+
+export function Overview({ data }: { data: OverviewData }) {
+  const isPositive = data.netBalance >= 0;
+
   return (
     <div className="space-y-6">
       {/* Hero Header */}
@@ -28,11 +41,24 @@ export function Overview() {
 
           <div className="relative z-10 flex flex-col justify-between h-full space-y-8">
             <div>
-              <h2 className="text-sys-muted text-sm uppercase tracking-widest font-mono mb-2">Net Balance</h2>
+              <h2 className="text-sys-muted text-sm uppercase tracking-widest font-mono mb-2">
+                Net Balance
+              </h2>
               <div className="flex items-end gap-4">
-                <span className="text-5xl font-medium tracking-tight text-sys-text">$4,850.00</span>
-                <span className="flex items-center text-[#77D8B0] text-sm mb-2 font-mono py-1 px-2 bg-[#77D8B0]/10 rounded-md">
-                  <ArrowUpRight className="w-3 h-3 mr-1" /> +12%
+                <span className="text-5xl font-medium tracking-tight text-sys-text">
+                  {fmt(data.netBalance)}
+                </span>
+                <span
+                  className={`flex items-center text-sm mb-2 font-mono py-1 px-2 rounded-md ${isPositive
+                      ? "text-[#77D8B0] bg-[#77D8B0]/10"
+                      : "text-red-400 bg-red-400/10"
+                    }`}
+                >
+                  {isPositive
+                    ? <ArrowUpRight className="w-3 h-3 mr-1" />
+                    : <ArrowDownRight className="w-3 h-3 mr-1" />}
+                  {isPositive ? "+" : "-"}
+                  {fmt(Math.abs(data.netBalance))}
                 </span>
               </div>
             </div>
@@ -40,19 +66,19 @@ export function Overview() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-6 border-t border-sys-gray/5">
               <div>
                 <span className="text-sys-muted text-xs font-mono mb-1 block">Owed to you</span>
-                <span className="text-xl text-sys-text font-medium">$5,200.00</span>
+                <span className="text-xl text-sys-text font-medium">{fmt(data.owedToYou)}</span>
               </div>
               <div>
                 <span className="text-sys-muted text-xs font-mono mb-1 block">You owe</span>
-                <span className="text-xl text-sys-text font-medium">$350.00</span>
+                <span className="text-xl text-sys-text font-medium">{fmt(data.youOwe)}</span>
               </div>
               <div>
                 <span className="text-sys-muted text-xs font-mono mb-1 block">Pending Settlement</span>
-                <span className="text-xl text-[#D9FF3F] font-medium">$1,200.00</span>
+                <span className="text-xl text-[#D9FF3F] font-medium">{fmt(data.pendingSettlement)}</span>
               </div>
               <div>
                 <span className="text-sys-muted text-xs font-mono mb-1 block">30d Volume</span>
-                <span className="text-xl text-sys-text font-medium">$12,450.00</span>
+                <span className="text-xl text-sys-text font-medium">{fmt(data.volumeLast30d)}</span>
               </div>
             </div>
           </div>
@@ -71,7 +97,9 @@ export function Overview() {
             </div>
             <div className="flex-1">
               <div className="text-sys-text text-sm font-medium">Settle Balances</div>
-              <div className="text-sys-muted text-xs mt-0.5">3 active groups ready</div>
+              <div className="text-sys-muted text-xs mt-0.5">
+                {data.activeGroupCount} active group{data.activeGroupCount !== 1 ? "s" : ""} ready
+              </div>
             </div>
           </button>
           <button className="flex items-center gap-4 p-4 rounded-xl hover:bg-sys-gray/5 transition-colors group text-left">
@@ -111,23 +139,29 @@ export function Overview() {
             </select>
           </div>
           <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data}>
-                <defs>
-                  <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#D9FF3F" stopOpacity={0.15} />
-                    <stop offset="95%" stopColor="#D9FF3F" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="name" stroke="grey" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="grey" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `$${val}`} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#111612', border: '1px solid rgba(231, 231, 226, 0.1)', borderRadius: '12px', color: '#F7F8F4' }}
-                  itemStyle={{ color: '#D9FF3F' }}
-                />
-                <Area type="monotone" dataKey="amount" stroke="#D9FF3F" strokeWidth={2} fillOpacity={1} fill="url(#colorAmount)" />
-              </AreaChart>
-            </ResponsiveContainer>
+            {data.chartData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-sys-muted text-sm font-mono">
+                No settlement activity yet
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={data.chartData}>
+                  <defs>
+                    <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#D9FF3F" stopOpacity={0.15} />
+                      <stop offset="95%" stopColor="#D9FF3F" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="name" stroke="grey" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="grey" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v}`} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: "#111612", border: "1px solid rgba(231,231,226,0.1)", borderRadius: "12px", color: "#F7F8F4" }}
+                    itemStyle={{ color: "#D9FF3F" }}
+                  />
+                  <Area type="monotone" dataKey="amount" stroke="#D9FF3F" strokeWidth={2} fillOpacity={1} fill="url(#colorAmount)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </motion.div>
 
@@ -146,27 +180,41 @@ export function Overview() {
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-4 no-scrollbar">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="flex items-center justify-between group cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-sys-gray/5 border border-sys-gray/10 flex items-center justify-center">
-                    <ArrowRightLeft className="w-3.5 h-3.5 text-sys-text group-hover:text-[#D9FF3F] transition-colors" />
+            {data.recentSettlements.length === 0 ? (
+              <p className="text-sys-muted text-sm font-mono text-center pt-8">
+                No recent settlements
+              </p>
+            ) : (
+              data.recentSettlements.map((s) => (
+                <div key={s.id} className="flex items-center justify-between group cursor-pointer">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-sys-gray/5 border border-sys-gray/10 flex items-center justify-center">
+                      <ArrowRightLeft className="w-3.5 h-3.5 text-sys-text group-hover:text-[#D9FF3F] transition-colors" />
+                    </div>
+                    <div>
+                      <div className="text-sm text-sys-text">
+                        {s.direction === "in" ? "Received from" : "Settled with"}{" "}
+                        {s.counterpartName}
+                      </div>
+                      <div className="text-xs text-sys-muted font-mono">
+                        Tx: {shortTx(s.txHash)}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-sm text-sys-text">Settled with Alice</div>
-                    <div className="text-xs text-sys-muted font-mono">Tx: 4xk...9fa</div>
+                  <div className="text-right">
+                    <div className={`text-sm font-medium ${s.direction === "in" ? "text-[#77D8B0]" : "text-red-400"}`}>
+                      {s.direction === "in" ? "+" : "-"}{fmt(s.amountUsdc)}
+                    </div>
+                    <div className="text-[10px] text-sys-muted font-mono">
+                      {formatDistanceToNow(new Date(s.createdAt), { addSuffix: true })}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-sm font-medium text-[#77D8B0]">+$45.00</div>
-                  <div className="text-[10px] text-sys-muted font-mono">Just now</div>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </motion.div>
       </div>
     </div>
   );
 }
-

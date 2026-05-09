@@ -4,23 +4,42 @@ This document provides a comprehensive summary of the client-side architecture, 
 
 ## Core Architecture
 
-The dashboard is built using **Next.js App Router** with a heavy emphasis on client-side interactivity (`'use client'`). It utilizes **Zustand** for global state management and **Framer Motion** for fluid, cinematic transitions between views.
+The dashboard is built using **Next.js App Router** with a heavy emphasis on client-side interactivity (`'use client'`). It utilizes **Zustand** for global state management and **Framer Motion** for fluid, cinematic transitions between views. Live data is fetched from **Supabase** using the browser client directly inside view components.
 
 ### Directory Structure
 
 ```text
 app/
   dashboard/
-    layout.tsx         # Main layout wrapper (Sidebar + TopNavbar + Main Content)
-    page.tsx           # Entry point, renders DashboardClient
+    layout.tsx               # Main layout wrapper (Sidebar + TopNavbar + Main Content)
+    page.tsx                 # Entry point, renders DashboardClient
 components/
   dashboard/
-    store.ts           # Zustand state management
-    dashboard-client.tsx # Dynamic view router and animation wrapper
-    sidebar.tsx        # Navigation sidebar
-    top-navbar.tsx     # Header with global controls (theme, notifications)
-    views/             # Individual dashboard screens
+    store.ts                 # Zustand state management
+    dashboard-client.tsx     # Dynamic view router and animation wrapper
+    sidebar.tsx              # Navigation sidebar
+    top-navbar.tsx           # Header with global controls (theme, notifications)
+    overview-page.tsx        # Data-fetching wrapper for the Overview view
+    views/                   # Individual dashboard screens
+      overview.tsx           # Overview UI component (accepts live OverviewData props)
+      groups.tsx
+      expenses.tsx
+      balance-engine.tsx
+      settlements.tsx
+      transaction-flow.tsx
+      payouts.tsx
+      analytics.tsx
+      activity.tsx
+      edge-cases.tsx
+      settings.tsx
+lib/
+  supabase-server.ts         # Server-only Supabase client (uses next/headers + cookies)
+  supabase.client.ts         # Browser-safe Supabase client (createBrowserClient)
+  data/
+    overview.ts              # OverviewData type definition (shared between server + client)
 ```
+
+---
 
 ## Component Breakdown
 
@@ -32,8 +51,9 @@ components/
 2. **`components/dashboard/dashboard-client.tsx`**
    - The central nervous system of the dashboard.
    - Subscribes to the `currentView` state from the Zustand store.
-   - Uses `AnimatePresence` and `motion.div` from Framer Motion to map the selected view to its corresponding component (`Overview`, `Groups`, `BalanceEngine`, etc.).
+   - Uses `AnimatePresence` and `motion.div` from Framer Motion to map the selected view to its corresponding component (`OverviewPage`, `Groups`, `BalanceEngine`, etc.).
    - Orchestrates the entry and exit animations when switching tabs.
+   - All view components are imported directly here; data fetching is handled inside each view's wrapper component.
 
 3. **`components/dashboard/store.ts` (Zustand)**
    - Holds the minimal global state required for the dashboard navigation.
@@ -55,6 +75,20 @@ components/
    - Reads `currentView` to dynamically display the correct page title.
    - Contains global actions, including the `ThemeToggle` component, user profile, and system status indicators.
 
+6. **`components/dashboard/overview-page.tsx`** _(new)_
+   - A `'use client'` wrapper component that owns the data-fetching lifecycle for the Overview view.
+   - Uses `createSupabaseBrowserClient` from `lib/supabase.client.ts` to query Supabase directly from the browser.
+   - Fetches all Overview data on mount via `useEffect`, displays a skeleton loader while loading, then renders `<Overview data={...} />` with live data.
+   - Kept separate from `overview.tsx` so the UI component stays a pure, props-driven component.
+
+7. **`components/dashboard/views/overview.tsx`** _(updated)_
+   - Now accepts a single `data: OverviewData` prop instead of using hardcoded mock values.
+   - Renders Net Balance, Owed to You, You Owe, Pending Settlement, 30d Volume, Settlement Volume chart, and Live Network feed — all from live data.
+   - Shows empty states for the chart and feed when no data is available.
+   - Uses `date-fns` `formatDistanceToNow` for human-readable timestamps in the live feed.
+
+---
+
 ## Data Flow & State Management
 
 The dashboard uses a unilateral data flow pattern powered by Zustand, avoiding prop-drilling and ensuring components only render when their specific slice of state changes.
@@ -66,38 +100,117 @@ The dashboard uses a unilateral data flow pattern powered by Zustand, avoiding p
    - The Zustand store initializes with `currentView = 'overview'`.
    - `Sidebar` renders, highlighting 'Overview'.
    - `TopNavbar` renders the title 'Overview'.
-   - `DashboardClient` renders the `<Overview />` component.
+   - `DashboardClient` renders `<OverviewPage />`.
 
-2. **User Interaction (Navigation):**
-   - The user clicks the "Balance Engine" button in the `Sidebar`.
-   - The `Sidebar` calls `setView('balance-engine')` on the Zustand store.
+2. **Overview Data Fetch:**
+   - `OverviewPage` mounts and calls `useEffect`.
+   - It instantiates `createSupabaseBrowserClient()` and calls `supabase.auth.getUser()` to get the current user's ID.
+   - It runs the following queries in parallel where possible:
+     - `group_members` → resolves all group IDs the user belongs to.
+     - `get_group_balances` RPC (per group) → computes **Owed to You** and **You Owe**.
+     - `settlements` filtered by `from_user` or `to_user` with `status = pending` → **Pending Settlement**.
+     - `settlements` with `status = completed` in the last 30 days → **30d Volume**.
+     - `settlements` with `status = completed` in the last 7 days, bucketed by day → **Chart Data**.
+     - `settlements` joined to `profiles` (from + to), ordered by `created_at desc`, limit 8 → **Live Feed**.
+   - On completion, calls `setData(...)` which triggers a re-render of `<Overview data={...} />`.
 
-3. **State Mutation & Reactivity:**
+3. **User Interaction (Navigation):**
+   - The user clicks any button in the `Sidebar`.
+   - The `Sidebar` calls `setView('...')` on the Zustand store.
+
+4. **State Mutation & Reactivity:**
    - The Zustand store updates its internal state.
    - All subscribed components instantly receive the new state:
-     - `Sidebar` moves the active highlight to "Balance Engine".
-     - `TopNavbar` updates its title text to "Balance Engine".
+     - `Sidebar` moves the active highlight.
+     - `TopNavbar` updates its title text.
      - `DashboardClient` detects the view change.
 
-4. **Animation Lifecycle:**
+5. **Animation Lifecycle:**
    - `DashboardClient` uses `AnimatePresence` to handle the transition.
-   - It triggers the `exit` animation for `<Overview />` (fading out, scaling down).
-   - Once the exit animation completes, it mounts `<BalanceEngine />` and triggers its `initial` and `animate` states (fading in, sliding up).
+   - It triggers the `exit` animation for the current view (fading out, scaling down).
+   - Once the exit animation completes, it mounts the new view and triggers its `initial` and `animate` states (fading in, sliding up).
+
+---
+
+## Supabase Integration
+
+### Client Split
+
+Because `next/headers` (used by `createServerClient`) is only available in Server Components, the Supabase client is split into two files to prevent bundling errors in client components:
+
+| File                     | Usage                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `lib/supabase-server.ts` | Server Components, Route Handlers, API routes only. Uses `next/headers` + `@supabase/ssr`.             |
+| `lib/supabase.client.ts` | Client Components only. Uses `createBrowserClient` from `@supabase/ssr`. No `next/headers` dependency. |
+
+> **Rule:** Never import `lib/supabase-server.ts` inside a `'use client'` component or any file in its import chain.
+
+### Overview Queries
+
+| Data Point            | Table / RPC                     | Filter                                                             |
+| --------------------- | ------------------------------- | ------------------------------------------------------------------ |
+| Group IDs             | `group_members`                 | `user_id = uid`, `status = active`                                 |
+| Owed to You / You Owe | `get_group_balances` RPC        | Per group, match `user_id` in result                               |
+| Pending Settlement    | `settlements`                   | `from_user` or `to_user = uid`, `status = pending`                 |
+| 30d Volume            | `settlements`                   | `from_user` or `to_user = uid`, `status = completed`, last 30 days |
+| Chart Data            | `settlements`                   | `status = completed`, last 7 days, bucketed by day label           |
+| Live Feed             | `settlements` + `profiles` join | `status in (completed, processing)`, last 8 rows                   |
+
+### Adding Realtime to the Live Feed
+
+The live feed currently fetches on mount. To make it update in real time, add a Supabase channel subscription inside `overview-page.tsx`:
+
+```ts
+const channel = supabase
+  .channel("settlements-feed")
+  .on(
+    "postgres_changes",
+    { event: "INSERT", schema: "public", table: "settlements" },
+    () => load(), // re-run the fetch
+  )
+  .subscribe();
+
+return () => {
+  supabase.removeChannel(channel);
+};
+```
+
+---
 
 ## Sub-Views
 
-Each view inside `components/dashboard/views/` is designed as a standalone, modular component. While currently using mock data for structural design, they are built to readily accept real data via props, React Query (for fetching remote API data), or Supabase realtime subscriptions.
+Each view inside `components/dashboard/views/` is designed as a standalone, modular component.
 
-- **`Overview`**: Aggregates data across the system (Net Balance, Settlement Volume Chart, Live Network feed).
-- **`Groups`**: Displays active expense groups, calculating user balances per group.
-- **`Expenses`**: A ledger of individual receipts and shared costs.
-- **`BalanceEngine`**: Interactive visualizer showing naive vs. optimized debt graphs using SVG and motion.
-- **`Settlements`**: Tabular data of transaction hashes, statuses, and routing.
-- **`TransactionFlow`**: An animated timeline demonstrating the Dodo + Solana checkout lifecycle.
+| View              | Data Status | Source                                           |
+| ----------------- | ----------- | ------------------------------------------------ |
+| `Overview`        | ✅ Live     | Supabase via `OverviewPage` browser client fetch |
+| `Groups`          | 🟡 Mock     | Ready for Supabase integration                   |
+| `Expenses`        | 🟡 Mock     | Ready for Supabase integration                   |
+| `BalanceEngine`   | 🟡 Mock     | Ready for `simplify_debts` RPC                   |
+| `Settlements`     | 🟡 Mock     | Ready for Supabase integration                   |
+| `TransactionFlow` | 🟡 Mock     | Animated lifecycle demo                          |
+| `Payouts`         | 🟡 Mock     | Ready for Dodo Payments payout integration       |
+| `Analytics`       | 🟡 Mock     | Ready for Supabase aggregation queries           |
+| `Activity`        | 🟡 Mock     | Ready for Supabase integration                   |
+| `EdgeCases`       | 🟡 Mock     | —                                                |
+| `Settings`        | 🟡 Mock     | Ready for `profiles` table update                |
+
+---
 
 ## Theming
 
 The application utilizes `next-themes` mapped to CSS variables in `globals.css` to allow seamless switching between a dark and a light mode. The global background colors and text colors (`sys-bg`, `sys-text`, etc.) are swapped reactively at the CSS level without requiring React re-renders for the entire component tree.
+
+---
+
+## Dependencies
+
+```bash
+npm install date-fns          # Human-readable timestamps in live feed
+npm install dodopayments standardwebhooks  # Dodo Payments backend
+```
+
+---
 
 # Dodo Payments — Next.js Backend Integration
 
@@ -141,11 +254,14 @@ Copy `.env.example` → `.env.local` and fill in your keys:
 cp .env.example .env.local
 ```
 
-| Variable                       | Where to find it                              |
-| ------------------------------ | --------------------------------------------- |
-| `DODO_PAYMENTS_API_KEY`        | Dashboard → Developer → API Keys              |
-| `DODO_PAYMENTS_ENVIRONMENT`    | `test_mode` or `live_mode`                    |
-| `DODO_PAYMENTS_WEBHOOK_SECRET` | Dashboard → Developer → Webhooks → Secret Key |
+| Variable                        | Where to find it                              |
+| ------------------------------- | --------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Supabase Dashboard → Project Settings → API   |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Dashboard → Project Settings → API   |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Supabase Dashboard → Project Settings → API   |
+| `DODO_PAYMENTS_API_KEY`         | Dashboard → Developer → API Keys              |
+| `DODO_PAYMENTS_ENVIRONMENT`     | `test_mode` or `live_mode`                    |
+| `DODO_PAYMENTS_WEBHOOK_SECRET`  | Dashboard → Developer → Webhooks → Secret Key |
 
 ### 3. Register your webhook URL
 
@@ -216,6 +332,10 @@ await fetch("/api/payments/refund", {
 ```
 src/
 ├── lib/
+│   ├── supabase-server.ts           # Server-only Supabase client (next/headers)
+│   ├── supabase.client.ts           # Browser-safe Supabase client
+│   ├── data/
+│   │   └── overview.ts              # OverviewData type + (legacy) server fetch fn
 │   └── dodo.ts                      # Dodo client singleton
 ├── types/
 │   └── index.ts                     # Shared TypeScript types
@@ -247,3 +367,6 @@ src/
 - [ ] Add your DB calls inside the webhook handler switch cases
 - [ ] Use HTTPS for all webhook endpoints
 - [ ] Enable email alerts in the Dodo dashboard (Developer → Webhooks → Alerting)
+- [ ] Add Supabase realtime channel to Overview live feed
+- [ ] Wire remaining views (`Groups`, `Expenses`, `Settlements`, etc.) to live Supabase data
+- [ ] Add RLS policies to all Supabase tables if not already in place

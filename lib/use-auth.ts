@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 import { useRouter } from "next/navigation";
 
-const supabase = createClient(
+const supabase = createBrowserClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
 );
@@ -16,7 +16,6 @@ export function useAuth({ redirectIfUnauthenticated = true } = {}) {
   const router = useRouter();
 
   useEffect(() => {
-    // 1. Get the current session immediately
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
         setToken(session.access_token);
@@ -27,7 +26,6 @@ export function useAuth({ redirectIfUnauthenticated = true } = {}) {
       setLoading(false);
     });
 
-    // 2. Keep token fresh — Supabase auto-refreshes it, we just listen
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {

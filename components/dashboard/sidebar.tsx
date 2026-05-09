@@ -33,9 +33,7 @@ export function Sidebar() {
       className="h-full border-r border-sys-gray/10 bg-sys-bg flex flex-col pt-6 pb-6 relative z-20 shrink-0"
     >  <Link href={'/'}>
         <div className="px-6 flex items-center h-10 mb-8 overflow-hidden pointer-events-none">
-          <div className="w-8 h-8 rounded-lg bg-[#D9FF3F] flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(217,255,63,0.3)]">
-            <div className="w-3 h-3 bg-sys-bg rounded-sm" />
-          </div>
+          <img src="/Split.png" className="w-16" alt="" />
           <AnimatePresence>
             {!isSidebarCollapsed && (
 
